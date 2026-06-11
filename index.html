@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>GeoDesafio — Geografia do Brasil</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- CARREGA O ARQUIVO EXTERNO LOCATIONS.JS -->
+<script src="locations.js"></script>
+
+<style>
+:root{
+  --bg:#f5f4f0;--surface:#fff;--surface2:#f0ede8;--border:rgba(0,0,0,.1);
+  --gold:#c8860a;--gold-light:#fef3dc;--gold-btn:#e8a020;
+  --teal:#0d7a5f;--red:#c0392b;--red-light:#fdecea;
+  --text:#1a1a1a;--muted:#6b7280;--hint:#1d6fa4;
+  --blue:#1d6fa4;--blue-light:#e8f4fd;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;min-height:100vh;overflow:hidden;}
+
+/* ── SETUP ── */
+#screen-setup{
+  display:flex;flex-direction:column;align-items:center;min-height:100vh;
+  padding:2rem 1rem;gap:1.25rem;overflow-y:auto;justify-content:flex-start;padding-top:2.5rem;
+  background:#fff;
+}
+.logo h1{
+  font-size:clamp(1.8rem,4vw,2.8rem);font-weight:800;color:var(--blue);
+  text-align:center;letter-spacing:-.02em;
+}
+.logo p{color:var(--muted);text-align:center;margin-top:4px;font-size:.95rem;}
+.globe{font-size:2.5rem;text-align:center;}
+.card{
+  background:var(--surface);border:1px solid #d1d5db;border-radius:16px;
+  padding:1.25rem 1.5rem;width:100%;max-width:640px;
+  box-shadow:0 2px 12px rgba(0,0,0,.04);
+}
+.card h2{
+  font-size:.7rem;color:var(--blue);text-transform:uppercase;letter-spacing:.1em;
+  margin-bottom:.9rem;font-weight:600;
+}
+
+.cfg-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:.5rem;}
+.cfg-item{display:flex;flex-direction:column;gap:4px;}
+.cfg-item label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;}
+.cfg-item select,.cfg-item input[type=number]{
+  background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;
+  padding:8px 10px;color:var(--text);font-size:14px;outline:none;
+  transition:border-color .2s;-webkit-appearance:none;appearance:none;cursor:pointer;
+}
+.cfg-item select:focus,.cfg-item input[type=number]:focus{border-color:var(--blue);}
+
+.groups-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;}
+.group-input-wrap{display:flex;flex-direction:column;gap:3px;}
+.group-input-wrap label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;}
+.group-input-wrap input{
+  background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;
+  padding:8px 11px;color:var(--text);font-size:13px;outline:none;
+  transition:border-color .2s;
+}
+.group-input-wrap input:focus{border-color:var(--blue);}
+.group-input-wrap input::placeholder{color:#bbb;}
+
+.penalty-opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;}
+.penalty-opt{
+  background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;
+  padding:6px 12px;font-size:13px;cursor:pointer;transition:all .15s;user-select:none;
+}
+.penalty-opt:hover{border-color:var(--blue);}
+.penalty-opt.selected{background:var(--blue-light);border-color:var(--blue);color:var(--blue);font-weight:700;}
+
+.btn-primary{
+  background:var(--teal);color:#fff;border:none;border-radius:10px;
+  padding:13px 48px;font-size:1rem;font-weight:700;cursor:pointer;
+  transition:all .2s;box-shadow:0 4px 16px rgba(13,122,95,.25);align-self:center;
+}
+.btn-primary:hover{opacity:.9;transform:translateY(-1px);}
+
+/* ── TRANSIÇÃO ── */
+#screen-transition{
+  display:none;position:fixed;inset:0;background:var(--bg);
+  z-index:400;flex-direction:column;align-items:center;justify-content:center;gap:1.25rem;
+}
+#screen-transition h2{font-size:1rem;color:var(--muted);}
+#screen-transition h1{font-size:2.4rem;font-weight:800;color:var(--gold);}
+#screen-transition p{color:var(--muted);font-size:.95rem;}
+.btn-go{
+  background:var(--teal);color:#fff;border:none;border-radius:10px;
+  padding:13px 48px;font-size:1.05rem;font-weight:700;cursor:pointer;
+  transition:all .2s;box-shadow:0 4px 16px rgba(13,122,95,.25);
+}
+.btn-go:hover{opacity:.9;transform:translateY(-1px);}
+
+/* ── JOGO ── */
+#screen-game{display:none;position:fixed;inset:0;background:#000;}
+#sv-container{position:absolute;inset:0; width: 100%; transition: width 0.4s ease;}
+#sv-container iframe{width:100%;height:100%;border:none;}
+
+#sv-loading{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(0,0,0,.75);color:#fff;padding:12px 24px;border-radius:20px;
+  z-index:50;font-size:14px;pointer-events:none;display:none;
+  backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,.15);
+}
+
+/* ── PAINEL MILTON SANTOS ── */
+#question-panel {
+  position: absolute; right: -100%; top: 0; bottom: 0; width: 28%; min-width: 320px;
+  background: #fff; z-index: 105; transition: right 0.4s ease;
+  display: flex; flex-direction: column; padding: 2rem 1.5rem;
+  box-shadow: -4px 0 20px rgba(0,0,0,0.2); overflow-y: auto;
+}
+#question-panel.open { right: 0; }
+.ms-tag {
+  background: var(--blue-light); color: var(--blue); padding: 5px 12px;
+  border-radius: 12px; font-size: 12px; font-weight: 700; text-transform: uppercase;
+  margin-bottom: 1rem; align-self: flex-start;
+}
+.qp-btn {
+  flex:1; color:white; border:none; padding:12px; border-radius:8px; 
+  font-weight:bold; cursor:pointer; font-size: 1rem; transition: opacity 0.2s;
+}
+.qp-btn:hover { opacity: 0.9; }
+
+#hud-top{
+  position:absolute;top:0;left:0;right:0;padding:12px 14px;
+  display:flex;align-items:center;gap:8px;
+  background:rgba(255,255,255,0.95);
+  backdrop-filter:blur(6px);
+  border-bottom:1px solid rgba(0,0,0,.1);
+  pointer-events:none; flex-wrap: wrap;
+}
+.hud-pill{
+  background:rgba(0,0,0,.04);border:1px solid rgba(0,0,0,.12);border-radius:20px;
+  padding:6px 14px;font-size:14px;color:var(--text);
+  pointer-events:auto;white-space:nowrap;font-weight:500;
+}
+.hud-pill strong{color:var(--gold);}
+#timer-pill{
+  font-size:20px;font-weight:800;min-width:70px;text-align:center;
+  font-variant-numeric:tabular-nums;background:var(--gold-light);border-color:var(--gold);
+}
+#timer-pill.urgent{color:var(--red);}
+#timer-pill.warning{color:#d97706;}
+
+/* minimapa */
+#minimap-wrap{
+  position:absolute;bottom:68px;right:14px;width:195px;height:148px;
+  border-radius:12px;overflow:hidden;border:2px solid rgba(255,255,255,.85);
+  box-shadow:0 4px 20px rgba(0,0,0,.3);transition:width .3s,height .3s;
+  cursor:crosshair;z-index:100;
+}
+#minimap-wrap:hover{width:370px;height:290px;}
+#minimap{width:100%;height:100%;}
+
+#action-bar{
+  position:absolute;bottom:14px;right:14px;display:flex;gap:8px;
+  z-index:101;align-items:center;flex-wrap:wrap;justify-content:flex-end;
+}
+#btn-hint{
+  background:var(--hint);color:#fff;border:none;border-radius:10px;
+  padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer;
+  transition:all .2s;box-shadow:0 3px 10px rgba(29,111,164,.4);white-space:nowrap;
+}
+#btn-hint:hover:not(:disabled){opacity:.85;}
+#btn-hint:disabled{opacity:.38;cursor:not-allowed;background:#94a3b8;}
+#btn-confirm{
+  background:var(--gold-btn);color:#fff;border:none;border-radius:10px;
+  padding:10px 20px;font-size:14px;font-weight:700;cursor:pointer;
+  transition:all .2s;box-shadow:0 3px 14px rgba(200,130,10,.4);display:none;
+}
+#btn-confirm:hover{opacity:.9;transform:scale(1.02);}
+#btn-reload{
+  background:#475569;color:#fff;border:none;border-radius:10px;
+  padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer;
+  transition:all .2s;display:none;
+}
+#btn-reload:hover{opacity:.85;}
+
+#minimap-hint{
+  position:absolute;bottom:224px;right:14px;background:rgba(255,255,255,.92);
+  color:var(--muted);font-size:11px;padding:4px 11px;border-radius:20px;
+  pointer-events:none;z-index:101;white-space:nowrap;
+  border:1px solid var(--border);transition:opacity .3s;
+}
+
+/* ── RESULTADO ── */
+#screen-result{
+  display:none;position:fixed;inset:0;background:rgba(245,244,240,.92);
+  backdrop-filter:blur(6px);z-index:200;flex-direction:column;
+  align-items:center;justify-content:center;padding:1rem;
+}
+.result-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;
+  padding:1.6rem;width:min(520px,96vw);box-shadow:0 8px 40px rgba(0,0,0,.12);
+  overflow-y:auto;max-height:96vh;
+}
+.result-card h2{font-size:1.35rem;font-weight:800;color:var(--gold);margin-bottom:2px;}
+.result-card p.sub{color:var(--muted);font-size:.88rem;margin-bottom:.9rem;}
+#result-map-mini{height:195px;border-radius:12px;margin-bottom:.9rem;overflow:hidden;border:1px solid var(--border);}
+
+.res-pts{font-size:1.05rem;font-weight:800;color:var(--gold);min-width:88px;text-align:right;}
+.res-pts.zero{color:var(--red);}
+.res-pts.good{color:var(--teal);}
+.penalty-tag{
+  font-size:10px;color:var(--red);background:var(--red-light);
+  padding:2px 7px;border-radius:10px;margin-left:5px;
+}
+.btn-next{
+  width:100%;background:var(--teal);color:#fff;border:none;
+  border-radius:10px;padding:12px;font-size:.95rem;font-weight:700;
+  cursor:pointer;margin-top:.9rem;transition:all .2s;
+}
+.btn-next:hover{opacity:.9;}
+
+/* ── PLACAR PARCIAL ── */
+#screen-partial{
+  display:none;position:fixed;inset:0;background:var(--bg);
+  z-index:300;flex-direction:column;align-items:center;
+  justify-content:center;padding:2rem;gap:1.25rem;
+}
+#screen-partial h1{font-size:1.9rem;font-weight:800;text-align:center;}
+.scoreboard{width:min(500px,90vw);display:flex;flex-direction:column;gap:8px;}
+.score-row{
+  background:var(--surface);border:1px solid var(--border);border-radius:13px;
+  padding:12px 18px;display:flex;align-items:center;gap:12px;
+  box-shadow:0 2px 8px rgba(0,0,0,.05);
+}
+.score-row.leader{border-color:var(--gold);background:var(--gold-light);}
+.score-rank{font-size:1.3rem;min-width:26px;}
+.score-name{flex:1;font-weight:700;font-size:.95rem;}
+.score-pts-big{font-size:1.3rem;font-weight:800;color:var(--gold);}
+.score-pts-big.done{color:var(--teal);}
+.score-status{font-size:11px;color:var(--muted);}
+
+/* ── FINAL ── */
+#screen-final{
+  display:none;position:fixed;inset:0;background:var(--bg);
+  z-index:300;flex-direction:column;align-items:center;
+  justify-content:center;padding:2rem;gap:1.25rem;overflow-y:auto;
+}
+#screen-final h1{font-size:2.3rem;font-weight:800;color:var(--gold);text-align:center;}
+.btn-restart{
+  background:transparent;border:2px solid var(--gold);color:var(--gold);
+  border-radius:10px;padding:11px 34px;font-size:.95rem;font-weight:700;
+  cursor:pointer;transition:all .2s;
+}
+.btn-restart:hover{background:var(--gold-light);}
+</style>
+</head>
+<body>
+
+<!-- ══ SETUP ══ -->
+<div id="screen-setup">
+  <div class="logo">
+    <div class="globe">🌍</div>
+    <h1>GeoDesafio Milton Santos</h1>
+    <p>Leitura do Território Brasileiro</p>
+  </div>
+
+  <div class="card">
+    <h2>Configurações da partida</h2>
+    <div class="cfg-row">
+      <div class="cfg-item">
+        <label>Nº de Grupos</label>
+        <select id="cfg-groups" onchange="buildGroupsUI(); updateHintOptions()">
+          <option value="1">1 grupo</option>
+          <option value="2">2 grupos</option>
+          <option value="3">3 grupos</option>
+          <option value="4">4 grupos</option>
+          <option value="5" selected>5 grupos</option>
+          <option value="6">6 grupos</option>
+          <option value="7">7 grupos</option>
+          <option value="8">8 grupos</option>
+          <option value="9">9 grupos</option>
+          <option value="10">10 grupos</option>
+        </select>
+      </div>
+      <div class="cfg-item">
+        <label>Locais por grupo</label>
+        <select id="cfg-rounds" onchange="updateHintOptions()">
+          <option value="1">1 local</option>
+          <option value="2">2 locais</option>
+          <option value="3">3 locais</option>
+          <option value="4">4 locais</option>
+          <option value="5" selected>5 locais</option>
+          <option value="6">6 locais</option>
+          <option value="7">7 locais</option>
+          <option value="8">8 locais</option>
+          <option value="9">9 locais</option>
+          <option value="10">10 locais</option>
+        </select>
+      </div>
+      <div class="cfg-item">
+        <label>Tempo por local</label>
+        <select id="cfg-time">
+          <option value="60">1 min</option>
+          <option value="90">1:30 min</option>
+          <option value="120" selected>2 min</option>
+          <option value="180">3 min</option>
+          <option value="300">5 min</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="cfg-row" style="margin-top:.5rem;">
+      <div class="cfg-item">
+        <label>Raio da dica</label>
+        <select id="cfg-radius">
+          <option value="1000" selected>1000 km</option>
+          <option value="1500">1500 km</option>
+          <option value="2000">2000 km</option>
+          <option value="2500">2500 km</option>
+        </select>
+      </div>
+      <div class="cfg-item">
+        <label>Dicas por grupo</label>
+        <select id="cfg-maxhints">
+          <option value="0">0 dicas</option>
+          <option value="1">1 dica</option>
+          <option value="2" selected>2 dicas</option>
+          <option value="3">3 dicas</option>
+          <option value="4">4 dicas</option>
+          <option value="5">5 dicas</option>
+          <option value="6">6 dicas</option>
+          <option value="7">7 dicas</option>
+          <option value="8">8 dicas</option>
+          <option value="9">9 dicas</option>
+          <option value="10">10 dicas</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top:.75rem;">
+      <div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:.5rem;">Penalidade por dica</div>
+      <div class="penalty-opts" id="penalty-opts">
+        <div class="penalty-opt" data-v="0.9" onclick="selectPenalty(this)">−10%</div>
+        <div class="penalty-opt" data-v="0.8" onclick="selectPenalty(this)">−20%</div>
+        <div class="penalty-opt" data-v="0.75" onclick="selectPenalty(this)">−25%</div>
+        <div class="penalty-opt" data-v="0.7" onclick="selectPenalty(this)">−30%</div>
+        <div class="penalty-opt" data-v="0.6" onclick="selectPenalty(this)">−40%</div>
+        <div class="penalty-opt selected" data-v="0.5" onclick="selectPenalty(this)">−50%</div>
+        <div class="penalty-opt" data-v="0.4" onclick="selectPenalty(this)">−60%</div>
+        <div class="penalty-opt" data-v="0.3" onclick="selectPenalty(this)">−70%</div>
+        <div class="penalty-opt" data-v="0.2" onclick="selectPenalty(this)">−80%</div>
+        <div class="penalty-opt" data-v="0.1" onclick="selectPenalty(this)">−90%</div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px;">Aplicado por dica usada.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Nome dos grupos</h2>
+    <div class="groups-grid" id="groups-grid"></div>
+  </div>
+
+  <button class="btn-primary" onclick="startGame()">▶ Iniciar Jogo</button>
+</div>
+
+<!-- ══ TRANSIÇÃO ══ -->
+<div id="screen-transition">
+  <h2 id="tr-sub">—</h2>
+  <h1 id="tr-name">—</h1>
+  <p id="tr-desc">—</p>
+  <button class="btn-go" onclick="beginGroupPlay()">Começar →</button>
+</div>
+
+<!-- ══ JOGO ══ -->
+<div id="screen-game">
+  <div id="sv-container"><iframe id="sv-iframe" allowfullscreen></iframe></div>
+  <div id="sv-loading">🌐 Carregando local...</div>
+  <div id="hud-top">
+    <div class="hud-pill" id="timer-pill">—</div>
+    <div class="hud-pill">Local <strong id="round-num">1</strong>/<span id="round-total">5</span></div>
+    <div class="hud-pill">Grupo: <strong id="hud-group">—</strong></div>
+    <div class="hud-pill">Pts: <strong id="hud-pts">0</strong></div>
+    
+    <!-- NOVO BOTÃO: Pular Mapa Quebrado -->
+    <button class="hud-pill" style="background:#fee2e2; color:#b91c1c; border-color:#fca5a5; cursor:pointer; font-weight:bold; margin-left:auto; transition: opacity 0.2s;" onclick="skipBrokenLocation()" title="Pular se a imagem estiver preta ou não carregar">
+      ⚠️ Mapa não carregou?
+    </button>
+  </div>
+  
+  <div id="minimap-hint">🗺 Clique no mapa para marcar</div>
+  <div id="minimap-wrap"><div id="minimap"></div></div>
+  <div id="action-bar">
+    <button id="btn-hint" onclick="useHint()">💡 Dica — 2 restantes</button>
+    <button id="btn-reload" onclick="reloadStreetView()">🔄 Recarregar</button>
+    <button id="btn-confirm" onclick="confirmMapGuess()">✓ Confirmar Mapa</button>
+  </div>
+
+  <!-- PAINEL DE PERGUNTA MILTON SANTOS -->
+  <div id="question-panel">
+    <h2 style="color:var(--gold);margin-bottom:0.5rem;font-size:1.5rem">Análise Crítica</h2>
+    <p style="font-size:0.85rem;color:var(--muted);margin-bottom:1rem">A imagem continua interativa. Analise e responda:</p>
+    
+    <div class="ms-tag" id="qp-concept">CONCEITO</div>
+    <p id="qp-text" style="font-size:1.05rem;line-height:1.4;margin-bottom:2rem;color:var(--text)"></p>
+    
+    <div id="qp-buttons" style="display:flex;gap:10px;margin-bottom:1rem">
+      <button class="qp-btn" style="background:var(--teal);" onclick="answerMSQuestion('Certo')">Certo</button>
+      <button class="qp-btn" style="background:var(--red);" onclick="answerMSQuestion('Errado')">Errado</button>
+    </div>
+    
+    <div id="qp-feedback" style="display:none;font-weight:800;font-size:1.1rem;margin-bottom:1rem;text-align:center"></div>
+    <button id="qp-next" style="display:none;width:100%;background:var(--gold-btn);color:white;border:none;padding:14px;border-radius:8px;font-weight:bold;cursor:pointer;transition:transform 0.2s" onclick="goToResultScreen()" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='none'">
+      Ver Pontuação da Rodada
+    </button>
+  </div>
+</div>
+
+<!-- iframe oculto para pré‑carregamento -->
+<iframe id="sv-prefetch" style="display:none;" allowfullscreen></iframe>
+
+<!-- ══ RESULTADO ROUND ══ -->
+<div id="screen-result" style="display:none;flex-direction:column;">
+  <div class="result-card">
+    <h2 id="res-name">—</h2>
+    <p class="sub" id="res-country">—</p>
+    <div id="result-map-mini"></div>
+    <div id="res-scores"></div>
+    <button class="btn-next" id="btn-next" onclick="nextAfterResult()">—</button>
+  </div>
+</div>
+
+<!-- ══ PLACAR PARCIAL ══ -->
+<div id="screen-partial" style="display:none;flex-direction:column;align-items:center;">
+  <h1>📊 Placar Parcial</h1>
+  <p style="color:var(--muted);text-align:center;" id="partial-desc">—</p>
+  <div class="scoreboard" id="partial-board"></div>
+  <button class="btn-go" id="btn-partial-next" onclick="nextGroup()">—</button>
+</div>
+
+<!-- ══ FINAL ══ -->
+<div id="screen-final" style="display:none;flex-direction:column;align-items:center;">
+  <h1>🏆 Resultado Final</h1>
+  <p style="color:var(--muted);margin-bottom:.5rem;">Maior pontuação total vence!</p>
+  <div class="scoreboard" id="final-board"></div>
+  <button class="btn-restart" onclick="location.reload()">↺ Jogar novamente</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  MAPA EM PORTUGUÊS (MapTiler)
+// ══════════════════════════════════════════════════
+const MAPTILER_KEY = 'OirAeys66HpijFsXiu8s';  // sua chave
+
+const TILE_URL = `https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=${MAPTILER_KEY}&lang=pt`;
+const TILE_OPTIONS = { maxZoom: 18, tileSize: 512, zoomOffset: -1 };
+
+// ══════════════════════════════════════════════════
+//  ESTADO GLOBAL
+// ══════════════════════════════════════════════════
+let CFG = { numGroups:5, numRounds:5, roundTime:120, penaltyMult:0.5, hintRadiusKm:1000, maxHints:2 };
+let groupData=[], groupLocations=[];
+let G=0, R=0;
+
+// Estado detalhado da rodada com lógicas de Milton Santos
+let roundState = {
+  hintsUsed: 0,
+  penaltyFactor: 1,
+  guessLatLng: null,
+  distanceScore: 0,
+  distanceKm: null,
+  questionScore: 0
+};
+
+let miniMap=null, guessMarker=null, hintCircle=null, resultMap=null;
+let timerInterval=null, timeLeft=0;
+let audioCtx=null, isPlayingMusic=false, musicTO=null;
+let reloadTimeout = null;
+
+// ── Setup UI dinâmico ──────────────────────────
+function selectPenalty(el){
+  document.querySelectorAll('.penalty-opt').forEach(e=>e.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function updateHintOptions(){
+  const rounds = parseInt(document.getElementById('cfg-rounds').value);
+  const sel = document.getElementById('cfg-maxhints');
+  const currentVal = parseInt(sel.value);
+  sel.innerHTML = '';
+  for(let i=0; i<=rounds; i++){
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = i === 1 ? '1 dica' : `${i} dicas`;
+    if(i === Math.min(currentVal, rounds)) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function buildGroupsUI(){
+  const n=parseInt(document.getElementById('cfg-groups').value);
+  const g=document.getElementById('groups-grid');
+  g.innerHTML='';
+  for(let i=0;i<n;i++){
+    const d=document.createElement('div');
+    d.className='group-input-wrap';
+    d.innerHTML=`<label>Grupo ${i+1}</label><input type="text" id="g${i}" placeholder="Nome do grupo ${i+1}" maxlength="30">`;
+    g.appendChild(d);
+  }
+}
+
+function startGame(){
+  CFG.numGroups = parseInt(document.getElementById('cfg-groups').value);
+  CFG.numRounds = parseInt(document.getElementById('cfg-rounds').value);
+  CFG.roundTime = parseInt(document.getElementById('cfg-time').value);
+  CFG.hintRadiusKm = parseInt(document.getElementById('cfg-radius').value);
+  CFG.maxHints = parseInt(document.getElementById('cfg-maxhints').value);
+  const sel = document.querySelector('.penalty-opt.selected');
+  CFG.penaltyMult = sel ? parseFloat(sel.dataset.v) : 0.5;
+
+  groupData=[]; groupLocations=[];
+  for(let i=0;i<CFG.numGroups;i++){
+    const el=document.getElementById(`g${i}`);
+    const name=(el&&el.value.trim())||`Grupo ${i+1}`;
+    groupData.push({name, roundScores:[], hintsTotal:0});
+    // Puxa do LOCATIONS (carregado via locations.js no <head>)
+    groupLocations.push(shuffle([...LOCATIONS]).slice(0, CFG.numRounds));
+  }
+  G=0; R=0;
+  document.getElementById('screen-setup').style.display='none';
+  showTransition();
+}
+
+// ── Tela de transição ─────────────────────────
+function showTransition(){
+  document.getElementById('tr-sub').textContent = G===0 ? 'Primeiro grupo:' : `Grupo ${G+1} de ${CFG.numGroups}:`;
+  document.getElementById('tr-name').textContent = groupData[G].name;
+  document.getElementById('tr-desc').textContent = `${CFG.numRounds} local${CFG.numRounds>1?'is':''} para identificar. Boa sorte!`;
+  document.getElementById('screen-transition').style.display='flex';
+  document.getElementById('screen-game').style.display='none';
+  document.getElementById('screen-partial').style.display='none';
+}
+
+function beginGroupPlay(){
+  R=0;
+  document.getElementById('screen-transition').style.display='none';
+  document.getElementById('screen-game').style.display='block';
+  document.getElementById('round-total').textContent=CFG.numRounds;
+  
+  setTimeout(() => {
+    initMiniMap();
+    loadRound();
+  }, 300);
+  
+  window.addEventListener('resize', () => {
+    if(miniMap) setTimeout(() => miniMap.invalidateSize(), 100);
+  });
+}
+
+// ── Mapa ──────────────────────────────────────
+function initMiniMap(){
+  document.getElementById('minimap').innerHTML='';
+  if(miniMap){try{miniMap.remove();}catch(e){}miniMap=null;}
+  
+  miniMap = L.map('minimap', {
+    zoomControl: false,
+    attributionControl: false,
+    doubleClickZoom: false,
+    fadeAnimation: false,
+    zoomSnap: 0.5
+  }).setView([-15.78, -47.92], 4); // CENTRADO NO BRASIL, ZOOM 4
+  
+  L.tileLayer(TILE_URL, TILE_OPTIONS).addTo(miniMap);
+  
+  miniMap.on('click', onMapClick);
+  
+  setTimeout(() => {
+    if(miniMap) miniMap.invalidateSize();
+  }, 200);
+  
+  const wrap=document.getElementById('minimap-wrap');
+  wrap.onmouseenter=()=>setTimeout(()=>miniMap&&miniMap.invalidateSize(),310);
+  wrap.onmouseleave=()=>setTimeout(()=>miniMap&&miniMap.invalidateSize(),310);
+  wrap.ontouchstart=()=>setTimeout(()=>miniMap&&miniMap.invalidateSize(),310);
+}
+
+function onMapClick(e){
+  roundState.guessLatLng=e.latlng;
+  if(guessMarker)miniMap.removeLayer(guessMarker);
+  guessMarker=L.circleMarker(e.latlng,{radius:9,color:'#c8860a',fillColor:'#e8a020',fillOpacity:.85,weight:2}).addTo(miniMap);
+  document.getElementById('btn-confirm').style.display='inline-block';
+  document.getElementById('minimap-hint').style.opacity='0';
+}
+
+// ── DICA ──────────────────────────────────────
+function syncHintButton(){
+  const btn=document.getElementById('btn-hint');
+  const max = CFG.maxHints;
+  const used = groupData[G].hintsTotal;
+  const rem = max - used;
+  if(rem <= 0){
+    btn.disabled=true;
+    btn.textContent='💡 Dicas esgotadas';
+  } else {
+    btn.disabled=false;
+    const pctLoss=Math.round((1-CFG.penaltyMult)*100);
+    btn.textContent=`💡 Dica (−${pctLoss}%) — ${rem} restante${rem===1?'':'s'}`;
+  }
+}
+
+function useHint(){
+  if(groupData[G].hintsTotal >= CFG.maxHints) return;
+
+  groupData[G].hintsTotal++;
+  roundState.hintsUsed++;
+  roundState.penaltyFactor*=CFG.penaltyMult;
+
+  syncHintButton();
+
+  const loc=groupLocations[G][R];
+  const radiusKm = CFG.hintRadiusKm;
+  const maxOffsetKm = radiusKm * 0.7;
+  const angle=Math.random()*2*Math.PI;
+  const offsetKm=Math.random()*maxOffsetKm;
+  const dLat=(offsetKm/6371)*(180/Math.PI)*Math.sin(angle);
+  const dLng=(offsetKm/6371)*(180/Math.PI)/Math.cos(loc.lat*Math.PI/180)*Math.cos(angle);
+  const cLat=Math.max(-80,Math.min(80,loc.lat+dLat));
+  const cLng=loc.lng+dLng;
+
+  if(hintCircle)miniMap.removeLayer(hintCircle);
+  hintCircle=L.circle([cLat,cLng],{
+    radius: radiusKm*1000,
+    color:'#1d6fa4',fillColor:'#1d6fa4',fillOpacity:.13,weight:2,dashArray:'6 4'
+  }).addTo(miniMap);
+  miniMap.fitBounds(hintCircle.getBounds(),{padding:[20,20]});
+}
+
+// ── Street View recarregar (com reset do timer) ──
+function reloadStreetView(){
+  const iframe = document.getElementById('sv-iframe');
+  const loading = document.getElementById('sv-loading');
+  if(loading) loading.style.display = 'block';
+  document.getElementById('btn-reload').style.display = 'none';
+  
+  stopMusic();
+  clearInterval(timerInterval);
+  timeLeft = CFG.roundTime;
+  updateTimer();
+  
+  iframe.src = iframe.src;  
+  
+  let loaded = false;
+  const hideLoading = () => { 
+    if(!loaded) { 
+      loaded = true; 
+      if(loading) loading.style.display = 'none'; 
+      document.getElementById('btn-reload').style.display = 'none';
+      if(reloadTimeout) clearTimeout(reloadTimeout);
+      startTimer();
+    } 
+  };
+  iframe.onload = () => setTimeout(hideLoading, 500);
+  reloadTimeout = setTimeout(() => {
+    if(loading && loading.style.display !== 'none'){
+      document.getElementById('btn-reload').style.display = 'inline-block';
+    }
+  }, 4000);
+}
+
+// ── Função: PULAR MAPA QUEBRADO ───────────────
+function skipBrokenLocation() {
+  if (!groupLocations || !groupLocations[G]) return;
+  
+  stopMusic();
+  clearInterval(timerInterval);
+  
+  // Sorteia um novo local de LOCATIONS que não esteja no grupo atual
+  let newLoc = LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
+  let attempts = 0;
+  while(groupLocations[G].includes(newLoc) && attempts < 50) {
+     newLoc = LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
+     attempts++;
+  }
+  
+  // Substitui a localização do round atual
+  groupLocations[G][R] = newLoc;
+  
+  // Recarrega o round limpo, como se nunca tivesse tentado
+  loadRound();
+}
+
+// ── Pré‑carregamento do próximo local ─────────
+function preloadNextRound(){
+  if(R+1 < CFG.numRounds){
+    const nextLoc = groupLocations[G][R+1];
+    const prefetch = document.getElementById('sv-prefetch');
+    prefetch.src = `https://www.google.com/maps?q=${nextLoc.lat},${nextLoc.lng}&layer=c&cbll=${nextLoc.lat},${nextLoc.lng}&cbp=11,0,0,0,0&hl=pt-BR&output=svembed`;
+  }
+}
+
+// ── Round ─────────────────────────────────────
+function loadRound(){
+  roundState = { hintsUsed:0, penaltyFactor:1, guessLatLng:null, distanceScore:0, distanceKm:null, questionScore:0 };
+
+  if(guessMarker){miniMap.removeLayer(guessMarker);guessMarker=null;}
+  if(hintCircle){miniMap.removeLayer(hintCircle);hintCircle=null;}
+  
+  if(miniMap) {
+    miniMap.setView([-15.78, -47.92], 4);
+    setTimeout(() => { if(miniMap) miniMap.invalidateSize(); }, 300);
+  }
+
+  // Reset UI visual
+  document.getElementById('btn-confirm').style.display='none';
+  document.getElementById('minimap-hint').style.opacity='1';
+  document.getElementById('sv-container').style.width = '100%';
+  document.getElementById('question-panel').classList.remove('open');
+  document.getElementById('minimap-wrap').style.display = 'block';
+  document.getElementById('action-bar').style.display = 'flex';
+
+  document.getElementById('round-num').textContent=R+1;
+  document.getElementById('hud-group').textContent=groupData[G].name;
+  document.getElementById('hud-pts').textContent=
+    groupData[G].roundScores.reduce((a,b)=>a+b,0).toLocaleString('pt-BR');
+
+  syncHintButton();
+
+  const loc=groupLocations[G][R];
+  
+  // Configura a pergunta Milton Santos no painel (mas mantido escondido por enquanto)
+  document.getElementById('qp-concept').textContent = loc.concept || 'Conceito Geográfico';
+  document.getElementById('qp-text').textContent = loc.question || '';
+  document.getElementById('qp-buttons').style.display = 'flex';
+  document.getElementById('qp-feedback').style.display = 'none';
+  document.getElementById('qp-next').style.display = 'none';
+
+  const iframe = document.getElementById('sv-iframe');
+  const loading = document.getElementById('sv-loading');
+  const btnReload = document.getElementById('btn-reload');
+  
+  if(loading) loading.style.display = 'block';
+  btnReload.style.display = 'none';
+  
+  iframe.src = `https://www.google.com/maps?q=${loc.lat},${loc.lng}&layer=c&cbll=${loc.lat},${loc.lng}&cbp=11,0,0,0,0&hl=pt-BR&output=svembed`;
+  
+  let loaded = false;
+  const hideLoading = () => { 
+    if(!loaded) { 
+      loaded = true; 
+      if(loading) loading.style.display = 'none'; 
+      btnReload.style.display = 'none';
+      if(reloadTimeout) clearTimeout(reloadTimeout);
+    } 
+  };
+  
+  iframe.onload = () => setTimeout(hideLoading, 500);
+  
+  reloadTimeout = setTimeout(() => {
+    if(loading && loading.style.display !== 'none'){
+      btnReload.style.display = 'inline-block';
+    }
+  }, 5000);
+  
+  setTimeout(preloadNextRound, 1000);
+  
+  startTimer();
+}
+
+function startTimer(){
+  clearInterval(timerInterval);
+  timeLeft=CFG.roundTime;
+  updateTimer();
+  startMusic();
+  timerInterval=setInterval(()=>{
+    timeLeft--;
+    updateTimer();
+    if(timeLeft<=30)tickSound(timeLeft);
+    if(timeLeft<=0){
+        clearInterval(timerInterval);
+        stopMusic();
+        // Em vez de finalizar direto, chama confirm para abrir a aba da pergunta
+        roundState.guessLatLng = null; 
+        confirmMapGuess();
+    }
+  },1000);
+}
+
+function updateTimer(){
+  const m=Math.floor(timeLeft/60),s=timeLeft%60;
+  const el=document.getElementById('timer-pill');
+  el.textContent=`${m}:${String(s).padStart(2,'0')}`;
+  el.className='hud-pill'+(timeLeft<=30?' urgent':timeLeft<=60?' warning':'');
+}
+
+// ── PASSO 1: CONFIRMAR MAPA -> ABRIR PAINEL DE PERGUNTA ──
+function confirmMapGuess(){
+  clearInterval(timerInterval);
+  stopMusic();
+  
+  const loc = groupLocations[G][R];
+  if(roundState.guessLatLng){
+    roundState.distanceKm = haversine(loc.lat, loc.lng, roundState.guessLatLng.lat, roundState.guessLatLng.lng);
+    // Pontuação máxima da distância: 5000 multiplicada pelo fator de penalidade das dicas
+    let baseScore = Math.round(Math.max(0, 5000 * (1 - roundState.distanceKm / 5000)));
+    roundState.distanceScore = Math.round(baseScore * roundState.penaltyFactor);
+  } else {
+    roundState.distanceKm = null;
+    roundState.distanceScore = 0;
+  }
+
+  // Esconde UI de mapa e dicas
+  document.getElementById('minimap-wrap').style.display = 'none';
+  document.getElementById('action-bar').style.display = 'none';
+  
+  // Contrai o Street View para liberar espaço (72% para caber os 28% do painel)
+  document.getElementById('sv-container').style.width = '72%';
+  document.getElementById('question-panel').classList.add('open');
+}
+
+// ── PASSO 2: RESPONDER A QUESTÃO DE MILTON SANTOS ──
+function answerMSQuestion(userAns){
+  const loc = groupLocations[G][R];
+  const isCorrect = (userAns === loc.answer);
+  
+  const feedback = document.getElementById('qp-feedback');
+  if(isCorrect){
+    roundState.questionScore = 2000;
+    feedback.innerHTML = `✅ Correto!<br><span style="color:var(--teal)">+2.000 pts teóricos</span>`;
+    feedback.style.color = "var(--teal)";
+  } else {
+    roundState.questionScore = 0;
+    feedback.innerHTML = `❌ Errado!<br><span style="color:var(--red)">0 pts</span><br><small style="color:var(--muted);font-weight:normal;font-size:14px;display:block;margin-top:10px">A afirmação sobre o espaço estava <strong>${loc.answer}a</strong>.</small>`;
+    feedback.style.color = "var(--red)";
+  }
+  
+  document.getElementById('qp-buttons').style.display = 'none';
+  feedback.style.display = 'block';
+  document.getElementById('qp-next').style.display = 'block';
+}
+
+// ── PASSO 3: TELA DE RESULTADOS (Distância + Pergunta) ──
+function goToResultScreen() {
+  const loc = groupLocations[G][R];
+  const distKm = roundState.distanceKm;
+  const dScore = roundState.distanceScore;
+  const qScore = roundState.questionScore;
+  const totalScore = dScore + qScore;
+
+  groupData[G].roundScores.push(totalScore);
+
+  document.getElementById('screen-game').style.display='none';
+  document.getElementById('screen-result').style.display='flex';
+  
+  document.getElementById('res-name').textContent = loc.name;
+  document.getElementById('res-country').textContent = loc.concept || 'Brasil 🇧🇷';
+
+  const c=document.getElementById('result-map-mini');c.innerHTML='';
+  if(resultMap){try{resultMap.remove();}catch(e){}resultMap=null;}
+  const zoom = distKm && distKm<100 ? 8 : distKm && distKm<500 ? 5 : 4;
+  resultMap=L.map(c,{zoomControl:false,attributionControl:false}).setView([loc.lat,loc.lng],zoom);
+  L.tileLayer(TILE_URL, TILE_OPTIONS).addTo(resultMap);
+  L.marker([loc.lat,loc.lng],{
+    icon:L.divIcon({html:'<div style="background:#0d7a5f;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)"></div>',iconSize:[14,14],iconAnchor:[7,7]})
+  }).addTo(resultMap).bindPopup(`✅ ${loc.name}`).openPopup();
+  if(roundState.guessLatLng){
+    L.circleMarker(roundState.guessLatLng,{radius:8,color:'#c8860a',fillColor:'#e8a020',fillOpacity:.9,weight:2}).addTo(resultMap).bindPopup('Sua marcação');
+    L.polyline([[loc.lat,loc.lng],[roundState.guessLatLng.lat,roundState.guessLatLng.lng]],{color:'#c8860a',weight:1.5,dashArray:'6 4'}).addTo(resultMap);
+  }
+
+  const gd=groupData[G];
+  const ptsCls = totalScore>=3000 ? 'good' : totalScore===0 ? 'zero' : '';
+  const penTag = roundState.penaltyFactor<1
+    ? `<span class="penalty-tag">×${roundState.penaltyFactor.toFixed(3).replace(/0+$/,'').replace(/\.$/,'')} dica</span>`:'';
+
+  // Montagem da quebra de pontuação (Location + Teoria) no HTML
+  document.getElementById('res-scores').innerHTML=`
+    <div style="background:var(--surface2);padding:1rem;border-radius:12px;border:1px solid var(--border)">
+      <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+        <span>Distância (${distKm !== null ? formatDist(distKm) : 'Sem marcação'}):</span>
+        <div>${penTag} <strong style="color:var(--blue);margin-left:8px;">${dScore.toLocaleString('pt-BR')} pts</strong></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border)">
+        <span>Análise Teórica:</span>
+        <strong style="color:var(--teal)">+ ${qScore.toLocaleString('pt-BR')} pts</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:1.2rem;font-weight:800">
+        <span>Total da Rodada:</span>
+        <span class="${ptsCls}" style="color:var(--gold)">${totalScore.toLocaleString('pt-BR')} pts</span>
+      </div>
+    </div>
+    <div style="margin-top:10px;font-size:12px;color:var(--muted);text-align:center">
+      Equipe Total: <strong>${gd.roundScores.reduce((a,b)=>a+b,0).toLocaleString('pt-BR')} pts</strong>
+      &nbsp;|&nbsp; Local ${R+1}/${CFG.numRounds}
+    </div>`;
+
+  const lastR=R>=CFG.numRounds-1, lastG=G>=CFG.numGroups-1;
+  document.getElementById('btn-next').textContent=
+    lastR&&lastG?'🏁 Ver resultado final':
+    lastR?'📊 Ver placar parcial →':
+    `Próximo local (${R+2}/${CFG.numRounds}) →`;
+
+  setTimeout(()=>resultMap&&resultMap.invalidateSize(),100);
+}
+
+function nextAfterResult(){
+  document.getElementById('screen-result').style.display='none';
+  const lastR=R>=CFG.numRounds-1, lastG=G>=CFG.numGroups-1;
+  if(lastR){
+    if(lastG)showFinal();
+    else showPartial();
+  } else {
+    R++;
+    document.getElementById('screen-game').style.display='block';
+    loadRound();
+  }
+}
+
+function showPartial(){
+  document.getElementById('screen-partial').style.display='flex';
+  const next=groupData[G+1].name;
+  document.getElementById('partial-desc').textContent=`${groupData[G].name} concluiu! Próximo: ${next}`;
+  const ranked=groupData.map(g=>({name:g.name,total:g.roundScores.reduce((a,b)=>a+b,0),done:g.roundScores.length>=CFG.numRounds}))
+    .sort((a,b)=>b.total-a.total);
+  const medals=['🥇','🥈','🥉','4º','5º','6º','7º','8º','9º','10º'];
+  document.getElementById('partial-board').innerHTML=ranked.map((r,i)=>`
+    <div class="score-row ${i===0?'leader':''}">
+      <span class="score-rank">${medals[i]}</span>
+      <div><div class="score-name">${r.name}</div><div class="score-status">${r.done?'Concluído':'Aguardando…'}</div></div>
+      <div class="score-pts-big ${r.done?'done':''}">${r.total.toLocaleString('pt-BR')}</div>
+    </div>`).join('');
+  document.getElementById('btn-partial-next').textContent=`▶ Vez do ${next}`;
+}
+
+function nextGroup(){
+  document.getElementById('screen-partial').style.display='none';
+  G++; R=0;
+  showTransition();
+}
+
+function showFinal(){
+  document.getElementById('screen-final').style.display='flex';
+  const ranked=groupData.map(g=>({name:g.name,total:g.roundScores.reduce((a,b)=>a+b,0),rounds:g.roundScores}))
+    .sort((a,b)=>b.total-a.total);
+  const medals=['🥇','🥈','🥉','4º','5º','6º','7º','8º','9º','10º'],cls=['leader','','','','','','','','',''];
+  document.getElementById('final-board').innerHTML=ranked.map((r,i)=>`
+    <div class="score-row ${cls[i]}">
+      <span class="score-rank">${medals[i]}</span>
+      <div><div class="score-name">${r.name}</div>
+        <div class="score-status">${r.rounds.map(s=>s.toLocaleString('pt-BR')).join(' + ')} = ${r.total.toLocaleString('pt-BR')} pts</div>
+      </div>
+      <div class="score-pts-big done">${r.total.toLocaleString('pt-BR')}</div>
+    </div>`).join('');
+}
+
+// ── Áudio ─────────────────────────────────────
+function getCtx(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx;}
+function startMusic(){
+  isPlayingMusic=true;
+  const ctx=getCtx(),notes=[261.63,329.63,392,440,523.25];let step=0;
+  function play(){
+    if(!isPlayingMusic)return;
+    const osc=ctx.createOscillator(),g=ctx.createGain();
+    osc.connect(g);g.connect(ctx.destination);
+    osc.type='sine';osc.frequency.value=notes[step%notes.length];
+    g.gain.setValueAtTime(0.04,ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.18);
+    osc.start();osc.stop(ctx.currentTime+0.18);step++;
+    musicTO=setTimeout(play,timeLeft<=30?270:650);
+  }
+  play();
+}
+function stopMusic(){isPlayingMusic=false;clearTimeout(musicTO);}
+function tickSound(t){
+  const ctx=getCtx(),osc=ctx.createOscillator(),g=ctx.createGain();
+  osc.connect(g);g.connect(ctx.destination);osc.type='square';
+  osc.frequency.value=t<=10?880:660;
+  g.gain.setValueAtTime(0.05,ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.07);
+  osc.start();osc.stop(ctx.currentTime+0.07);
+}
+
+// ── Utilitários ───────────────────────────────
+function haversine(a,b,c,d){
+  const R=6371,dL=(c-a)*Math.PI/180,dG=(d-b)*Math.PI/180;
+  const x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dG/2)**2;
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+function formatDist(km){return km<1?`${Math.round(km*1000)} m`:`${Math.round(km).toLocaleString('pt-BR')} km`;}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+// ── Init ──────────────────────────────────────
+buildGroupsUI();
+updateHintOptions();
+</script>
+</body>
+</html>
